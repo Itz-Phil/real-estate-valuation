@@ -1,0 +1,15 @@
+# Central settings for the pipeline. We'll grow this as we add phases.
+project:
+  name: real-estate-valuation
+  seed: 42
+
+detection:
+  base_model: yolov8n.pt        # small, fast; Ultralytics auto-downloads it
+  # Damage classes we'll eventually fine-tune for:
+  classes:
+    - roof_damage
+    - crack
+    - water_stain
+    - peeling_paint
+    - broken_window
+    - structural_damage

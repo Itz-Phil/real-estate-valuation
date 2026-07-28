@@ -1,0 +1,18 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.env
+
+# Data & model weights (big / private)
+data/raw/
+data/processed/
+models/*.pt
+runs/
+
+# Notebooks / OS / editor
+.ipynb_checkpoints/
+.DS_Store
+.vscode/
+.idea/

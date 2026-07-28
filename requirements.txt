@@ -1,0 +1,9 @@
+# Phase 1-2 (detection). We'll add valuation deps (xgboost, scikit-learn) later.
+numpy>=1.24
+pandas>=2.0
+pyyaml>=6.0
+pillow>=10.0
+matplotlib>=3.8
+
+# Damage detection
+ultralytics>=8.2      # YOLO — pulls in torch/torchvision automatically
