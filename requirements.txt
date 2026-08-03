@@ -7,3 +7,6 @@ matplotlib>=3.8
 
 # Damage detection
 ultralytics>=8.2      # YOLO — pulls in torch/torchvision automatically
+
+# Dataset download
+kaggle>=1.6           # Kaggle API for reproducible dataset pulls
