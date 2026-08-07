@@ -5,11 +5,27 @@ project:
 
 detection:
   base_model: yolov8n.pt        # small, fast; Ultralytics auto-downloads it
-  # Damage classes we'll eventually fine-tune for:
+  dataset_yaml: data/raw/building-defect/data.yaml   # Roboflow Building Defect v3
+  weights_out: models/detector.pt
+
+  # Training hyperparameters (override on the command line as needed).
+  epochs: 50
+  imgsz: 640
+  batch: 16
+  device: mps                   # Apple Silicon GPU; use 'cpu' if mps errors, '0' for CUDA
+
+  # The dataset's actual classes (must match data.yaml order).
   classes:
-    - roof_damage
     - crack
-    - water_stain
+    - mold
     - peeling_paint
-    - broken_window
-    - structural_damage
+    - stairstep_crack
+    - water_seepage
+
+  # Rough severity weight per class (0-1) for the Phase 4 condition score.
+  severity_weights:
+    crack: 0.5
+    stairstep_crack: 0.8        # stairstep cracking often signals structural movement
+    water_seepage: 0.7
+    mold: 0.6
+    peeling_paint: 0.2
