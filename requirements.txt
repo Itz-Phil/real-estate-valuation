@@ -8,6 +8,10 @@ matplotlib>=3.8
 # Damage detection
 ultralytics>=8.2      # YOLO — pulls in torch/torchvision automatically
 
+# Stage 2 - valuation
+xgboost>=2.0
+scikit-learn>=1.4
+
 # Dataset download
 kaggle>=1.6           # Kaggle API for reproducible dataset pulls
 roboflow>=1.1         # Roboflow API for box-labeled datasets (YOLO format)

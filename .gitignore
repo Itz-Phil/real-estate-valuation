@@ -9,7 +9,9 @@ venv/
 data/raw/
 data/processed/
 models/*.pt
+models/*.json
 runs/
+**/data.resolved.yaml
 
 # Notebooks / OS / editor
 .ipynb_checkpoints/
