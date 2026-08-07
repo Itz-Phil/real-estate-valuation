@@ -53,7 +53,14 @@ def detect(image_path: str, conf: float = 0.25, save: bool = True) -> list[dict]
         )
 
     cfg = load_config()
-    model = YOLO(cfg["detection"]["base_model"])  # auto-downloads weights once
+    # Prefer our fine-tuned defect detector; fall back to the generic model.
+    trained = ROOT / cfg["detection"].get("weights_out", "models/detector.pt")
+    if trained.exists():
+        model = YOLO(str(trained))
+        print(f"Using fine-tuned detector: {trained.relative_to(ROOT)}")
+    else:
+        model = YOLO(cfg["detection"]["base_model"])
+        print("Fine-tuned weights not found — using generic pretrained model.")
 
     results = model(image_path, conf=conf)
     if not results:
