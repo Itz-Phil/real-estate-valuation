@@ -29,3 +29,11 @@ detection:
     water_seepage: 0.7
     mold: 0.6
     peeling_paint: 0.2
+
+# ---- Stage 2: valuation ----
+valuation:
+  model_out: models/valuator.json
+  # How much a fully-damaged building (severity=1) is discounted, as a fraction
+  # of its baseline value. 0.35 => up to a 35% haircut. This is an assumption,
+  # not learned from data (no photo<->price dataset exists yet).
+  severity_impact: 0.35
