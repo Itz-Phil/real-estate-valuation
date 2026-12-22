@@ -34,8 +34,9 @@ The system has two halves that do very different jobs, joined at the end:
    `water_seepage`.
 2. **Condition score** – those detections are boiled down to a single
    `damage_severity` number between 0 (pristine) and 1 (severely damaged).
-3. **Valuation model** – a separate model predicts a baseline price from normal
-   property details (size, bedrooms, bathrooms, amenities, etc.).
+3. **Valuation model** – a separate model predicts a baseline price from property
+   details (size, bedrooms, age, etc.) and location. It is trained on about
+   17,300 home sales in King County, WA (Seattle area) and tested on 4,300 more.
 4. **Adjusted value** – the severity score discounts that baseline. A worse-looking
    building gets a bigger markdown.
 
@@ -54,29 +55,33 @@ Trained and tested on my machine (Apple M4):
 | Defect detector | mAP@50, all 5 classes | 0.355 |
 | Defect detector | mAP@50, without `stairstep_crack` | ~0.19 |
 | Defect detector | Recall, all 5 classes | 0.34 |
-| Valuation model | R² | ~0.65 |
-| Valuation model | avg. error (MAPE) | ~21% |
+| Valuation model | R² | 0.879 |
+| Valuation model | avg. error (MAPE) | 13.2% |
 
 In plain terms: the detector picks up some defects but misses most of them. It
 found about 18% of the labeled mold and water seepage in validation. The overall
 detector score is also inflated by `stairstep_crack`, which had only one
-validation example. The valuation model explains about two-thirds of price
-variation from property features alone.
+validation example. The valuation model was
+trained on older sales and tested on the most recent 20%, which it had not seen.
 
 ### Does location matter?
 
-The valuation model has almost no location data, so I tested how much that
-matters by training the same model with and without coordinates on the
-California Housing dataset:
+Yes. I trained the same model with and without location on the King County sales:
 
 | Model | R² | avg. error (MAPE) |
 |-------|----|-------------------|
-| Without latitude/longitude | 0.684 | 28.5% |
-| With latitude/longitude | 0.848 | 16.8% |
+| Home details only | 0.713 | 23.1% |
+| With location (used in the pipeline) | 0.879 | 13.2% |
+| Also with the county's condition rating | 0.881 | 12.9% |
 
-This is a separate experiment on 1990 neighborhood-level data. It is not part of
-the photo pipeline yet, and its scores can't be compared directly with the
-valuation model above.
+"Location" means coordinates plus the typical home and lot size of the 15 nearest
+neighbors. The county's condition rating added very little, so how much condition
+really affects price is still an open question for this project.
+
+My first valuation model used a small dataset with almost no location data and
+reached an R² of about 0.65. An earlier test on California Housing data also
+showed a gain from adding coordinates (R² 0.684 to 0.848). These scores come from
+different datasets, so they can't be compared directly with the table above.
 
 ---
 
@@ -90,8 +95,14 @@ source .venv/bin/activate          # Windows: .venv\Scripts\activate
 pip install -r requirements.txt
 ```
 
-**2. Get the data.** `data/housing.csv` is included. The defect photos are not, so
-download version 3 of the
+**2. Get the data.** Download the home sales from Kaggle (this needs a Kaggle API
+token):
+
+```bash
+python -m scripts.download_data --slug harlfoxem/housesalesprediction --out "$PWD/data/raw/king-county"
+```
+
+For the defect photos, download version 3 of the
 [Building Defect dataset](https://universe.roboflow.com/building-defect/building-defect-5yuza/dataset/3)
 in YOLOv8 format and unzip it into `data/raw/building-defect/`.
 
@@ -100,7 +111,7 @@ before running the pipeline:
 
 ```bash
 python -m src.train_detector --epochs 50     # took about 2.5 hours on an M4
-python -m src.train_valuation                # takes seconds
+python -m src.train_valuation_kc             # takes seconds
 ```
 
 The detector defaults to Apple GPUs. Add `--device cpu` or `--device 0` (NVIDIA)
@@ -117,12 +128,17 @@ python -m src.features data/raw/building-defect/test/images/<some_photo>.jpg
 
 # the full pipeline: photo + a property → adjusted value
 python -m src.pipeline --photo <some_photo>.jpg --row 0
+
+# or describe your own home (King County, WA only)
+python -m src.pipeline --photo <some_photo>.jpg --lat 47.61 --long -122.33 \
+    --sqft_living 1800 --sqft_lot 5000 --bedrooms 3 --bathrooms 2 --yr_built 1975
 ```
 
-**Run the location experiment** (optional):
+**Run the earlier experiments** (optional):
 
 ```bash
-python -m src.train_valuation_geo
+python -m src.train_valuation        # first price model, on housing.csv
+python -m src.train_valuation_geo    # California location test
 ```
 
 ---
@@ -133,13 +149,14 @@ The main files, and what each one does:
 
 - **config.yaml** – central settings: the defect classes, severity weights, and the discount knob.
 - **requirements.txt** – the Python packages the project needs.
-- **data/housing.csv** – property details and prices used to train the valuation model.
+- **data/housing.csv** – property details and prices used by the first valuation model.
 - **data/raw/building-defect/** – the defect photos (not included in the repo; downloaded separately).
 - **src/detect.py** – runs the detector on a single photo and saves an annotated image.
 - **src/features.py** – turns the detections into a condition score.
 - **src/train_detector.py** – fine-tunes the YOLO detector on the defect dataset.
-- **src/train_valuation.py** – trains the property price model.
-- **src/train_valuation_geo.py** – the location experiment (with vs. without coordinates).
+- **src/train_valuation_kc.py** – trains the price model used by the pipeline.
+- **src/train_valuation.py** – the first price model, kept for reference.
+- **src/train_valuation_geo.py** – the California location experiment.
 - **src/pipeline.py** – the full pipeline: a photo plus property details in, an adjusted value out.
 - **scripts/download_data.py** – downloads a dataset from Kaggle.
 - **scripts/download_roboflow.py** – downloads a box-labeled dataset from Roboflow.
@@ -154,8 +171,9 @@ The main files, and what each one does:
   photos have no sale prices attached, so the discount (up to 35% at max
   severity) is a hand-set rule. Replacing it with a data-driven relationship is
   the biggest future improvement.
-- **The pipeline's price model has almost no location data**, and it doesn't use
-  comparable sales or market trends.
+- **Prices are from 2014–2015 and cover King County, WA only.** The model can't
+  value homes elsewhere or at today's prices.
+- **It doesn't use comparable sales or market trends** the way an appraiser would.
 - The property and defect data come from different sources, so the two halves
   aren't yet trained on the *same* buildings.
 
@@ -163,8 +181,8 @@ The main files, and what each one does:
 
 ## Where it's headed
 
-- **Location-aware pricing** – retrain the price model on individual home sales
-  that include coordinates, then connect it to the photo pipeline.
+- **Current prices** – retrain on up-to-date sales records from the King County
+  Assessor, and add comparable sales.
 - **Video input** – walk around a property, capture footage, and pool defect
   signals across every frame instead of relying on a few photos.
 - **A better detector** – more labeled images and longer training.
@@ -176,6 +194,7 @@ The main files, and what each one does:
 ## Credits
 
 - Defect image dataset: **"Building Defect"** via Roboflow Universe (CC BY 4.0).
-- Property dataset: **Housing Prices** dataset (Kaggle).
+- Home sales: **House Sales in King County, USA** (Kaggle).
+- First price model: **Housing Prices** dataset (Kaggle).
 - Location experiment: **California Housing** dataset (via scikit-learn).
 - Detection built on **Ultralytics YOLO**; valuation on **XGBoost**.
